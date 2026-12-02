@@ -1,0 +1,11 @@
+// Capstone Part A - Computer.hdl
+// The full Hack computer: ROM32K (program) + CPU + Memory.
+CHIP Computer {
+    IN reset;
+
+    PARTS:
+    ROM32K(address=pc, out=instruction);
+    CPU(inM=memOut, instruction=instruction, reset=reset,
+        outM=outM, writeM=writeM, addressM=addressM, pc=pc);
+    Memory(in=outM, load=writeM, address=addressM, out=memOut);
+}

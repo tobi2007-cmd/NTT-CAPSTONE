@@ -1,0 +1,50 @@
+// Capstone Part A - CPU.hdl
+// The Hack CPU: decodes the instruction, runs the ALU, updates A/D/PC.
+// instruction[15] = 0 -> A-instruction, 1 -> C-instruction
+// C-instruction layout: 1 1 1 a c1 c2 c3 c4 c5 c6 d1 d2 d3 j1 j2 j3
+//                      15 14 13 12 11 10 9  8  7  6  5  4  3  2  1  0
+CHIP CPU {
+    IN  inM[16], instruction[16], reset;
+    OUT outM[16], writeM, addressM[15], pc[15];
+
+    PARTS:
+    // ---- Decode ----
+    Not(in=instruction[15], out=isA);          // A-instruction?
+    And(a=instruction[15], b=true, out=isC);   // C-instruction?
+
+    // ---- A register ----
+    // Load A from the instruction (A-instr) or from the ALU (C-instr with d1)
+    Mux16(a=aluOut, b=instruction, sel=isA, out=aIn);
+    And(a=isC, b=instruction[5], out=cLoadA);
+    Or(a=isA, b=cLoadA, out=loadA);
+    ARegister(in=aIn, load=loadA, out=aOut, out[0..14]=addressM);
+
+    // ---- D register (d2) ----
+    And(a=isC, b=instruction[4], out=loadD);
+    DRegister(in=aluOut, load=loadD, out=dOut);
+
+    // ---- ALU: y input is A or M depending on the 'a' bit ----
+    Mux16(a=aOut, b=inM, sel=instruction[12], out=aOrM);
+    ALU(x=dOut, y=aOrM,
+        zx=instruction[11], nx=instruction[10],
+        zy=instruction[9],  ny=instruction[8],
+        f=instruction[7],   no=instruction[6],
+        out=aluOut, out=outM, zr=zr, ng=ng);
+
+    // ---- writeM (d3) ----
+    And(a=isC, b=instruction[3], out=writeM);
+
+    // ---- Jump logic ----
+    Not(in=zr, out=notZr);
+    Not(in=ng, out=notNg);
+    And(a=notZr, b=notNg, out=pos);            // out > 0
+    And(a=instruction[2], b=ng,  out=jLT);
+    And(a=instruction[1], b=zr,  out=jEQ);
+    And(a=instruction[0], b=pos, out=jGT);
+    Or(a=jLT, b=jEQ, out=jLE);
+    Or(a=jLE, b=jGT, out=jAny);
+    And(a=isC, b=jAny, out=jump);
+
+    // ---- Program counter ----
+    PC(in=aOut, load=jump, inc=true, reset=reset, out[0..14]=pc);
+}
